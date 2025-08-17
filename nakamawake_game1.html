@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>なかまわけゲーム</title>
+    <!-- Tailwind CSSを読み込み、モダンなデザインを簡単に適用します -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 基本的なスタイル設定 */
+        body {
+            font-family: "Inter", sans-serif; /* Google FontsのInterを使用 */
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* スクロールを防止 */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh; /* 画面全体を使用 */
+            background: linear-gradient(135deg, #e0f2fe, #ede9fe); /* 背景にグラデーション */
+        }
+
+        /* カードのスタイル */
+        .card {
+            width: 100px; /* デフォルトのカード幅 */
+            height: 100px; /* デフォルトのカード高さ */
+            background-color: #ffffff;
+            border: 2px solid #a0aec0; /* 薄いグレーの枠線 */
+            border-radius: 12px; /* 角を丸くする */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 4rem; /* 絵文字のサイズ */
+            cursor: grab; /* ドラッグ可能なカーソル */
+            position: absolute; /* JavaScriptで位置を制御 */
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); /* 影 */
+            transition: transform 0.1s ease-out; /* 変形時のアニメーション */
+            touch-action: none; /* タッチデバイスでのデフォルト動作を無効化 */
+            user-select: none; /* テキスト選択を無効化 */
+            -webkit-user-select: none; /* Safari対応 */
+            -moz-user-select: none; /* Firefox対応 */
+            -ms-user-select: none; /* IE/Edge対応 */
+        }
+        .card.dragging {
+            opacity: 0.7; /* ドラッグ中に少し透明にする */
+            cursor: grabbing; /* ドラッグ中のカーソル */
+            z-index: 1000; /* 最前面に表示 */
+            transform: scale(1.1); /* ドラッグ中に少し拡大 */
+        }
+        .card.hidden {
+            display: none; /* 正しく配置されたカードを非表示にする */
+        }
+        .card-image {
+            max-width: 80%;
+            max-height: 80%;
+            object-fit: contain; /* 画像をアスペクト比を保って表示 */
+        }
+        .card-emoji {
+            /* 絵文字のクラス */
+        }
+
+        /* ドロップゾーンのスタイル */
+        .drop-zone {
+            width: 220px; /* 幅を広げて、収集済みアイコンが収まるように調整 */
+            height: 150px;
+            background-color: #ebf8ff; /* 薄い青の背景 */
+            border: 3px dashed #63b3ed; /* 点線の枠線 */
+            border-radius: 16px; /* 角を丸くする */
+            display: flex;
+            flex-direction: row; /* アイコンを横並びにする */
+            flex-wrap: wrap; /* アイコンが複数になったら折り返す */
+            justify-content: center; /* 中央揃え */
+            align-items: center; /* 縦方向の中央揃え */
+            align-content: flex-start; /* 上から詰める */
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #2b6cb0; /* 濃い青の文字色 */
+            padding: 1rem;
+            text-align: center;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15); /* 影 */
+            transition: background-color 0.2s ease-in-out, border-color 0.2s ease-in-out;
+            gap: 5px; /* アイコン間のギャップ */
+            overflow-y: auto; /* アイコンが増えたらスクロールできるように */
+        }
+        .drop-zone.drag-over {
+            background-color: #bee3f8; /* ドラッグオーバー時の背景色 */
+            border-color: #3182ce; /* ドラッグオーバー時の枠線色 */
+        }
+        .drop-zone.correct {
+            background-color: #c6f6d5; /* 正解時の背景色 (薄い緑) */
+            border-color: #48bb78; /* 正解時の枠線色 (緑) */
+        }
+        .drop-zone.incorrect {
+            background-color: #fed7d7; /* 不正解時の背景色 (薄い赤) */
+            border-color: #f56565; /* 不正解時の枠線色 (赤) */
+        }
+
+        /* 仲間分けエリアに表示される収集済みカードのアイコンスタイル */
+        .collected-card-icon {
+            width: 40px; /* 小さく表示 */
+            height: 40px;
+            object-fit: contain;
+            opacity: 0.7; /* 少し透明に */
+            margin: 5px; /* アイコン間の余白 */
+            border-radius: 8px; /* 角を丸く */
+            background-color: rgba(255, 255, 255, 0.5); /* 背景を少し白く */
+            padding: 2px;
+            display: inline-flex; /* 横並びにするため、flexboxで中央揃えも可能に */
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem; /* 絵文字の場合のサイズ */
+        }
+
+        /* カードを配置するエリアのスタイル */
+        .card-container {
+            position: relative; /* カードの絶対位置指定の基準 */
+            width: 95%; /* 幅を画面の95%に設定 */
+            max-width: 1000px; /* 広げて8枚のカードが収まるように調整 */
+            min-height: 300px; /* 最小の高さ */
+            border: 4px dashed #cbd5e0; /* 点線の枠線 */
+            border-radius: 16px; /* 角を丸くする */
+            background-color: #f7fafc; /* 薄いグレーの背景 */
+            overflow: hidden; /* スクロールせずに表示するため、hiddenに設定 */
+            margin-bottom: 1.5rem;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.06); /* 内側の影 */
+        }
+
+        /* メッセージボックスのスタイル */
+        .message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8); /* 半透明の黒背景 */
+            color: white;
+            padding: 2.5rem 4rem;
+            border-radius: 20px;
+            font-size: 2.5rem;
+            text-align: center;
+            z-index: 2000; /* 最前面に表示 */
+            display: none; /* 初期状態では非表示 */
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            border: 4px solid #48bb78; /* 緑色の枠線 */
+        }
+        .message-box button {
+            margin-top: 1.5rem;
+            padding: 0.8rem 2.5rem;
+            font-size: 1.8rem;
+            background-color: #48bb78; /* 緑色のボタン */
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.2s;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        .message-box button:hover {
+            background-color: #38a169; /* ホバー時の色 */
+            transform: translateY(-2px); /* ホバー時に少し上に移動 */
+        }
+
+        /* レスポンシブデザインの調整 */
+        @media (max-width: 768px) {
+            .card {
+                width: 80px; /* 小さい画面でのカード幅 */
+                height: 80px; /* 小さい画面でのカード高さ */
+                font-size: 3rem;
+            }
+            .drop-zone {
+                width: 160px; /* 小さい画面でのドロップゾーンの幅調整 */
+                height: 110px;
+                font-size: 1.1rem;
+                padding: 0.8rem;
+            }
+            .game-area {
+                flex-direction: column;
+                padding: 1rem;
+            }
+            /* ドロップゾーンを横並びにするための調整 */
+            .drop-zones-container {
+                flex-direction: row;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 0.5rem;
+                margin-bottom: 1rem;
+            }
+            .card-container {
+                height: auto; /* 高さを自動調整 */
+                min-height: 250px; /* 最小の高さ */
+                width: 98%; /* 幅を広げる */
+                max-width: none; /* 小さい画面ではmax-widthを解除 */
+            }
+            .message-box {
+                font-size: 1.8rem;
+                padding: 1.5rem 2rem;
+            }
+            .message-box button {
+                font-size: 1.2rem;
+            }
+            h1 {
+                font-size: 2.5rem; /* タイトルの文字サイズ調整 */
+            }
+            .collected-card-icon {
+                width: 30px;
+                height: 30px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-100 to-purple-200 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- スタート画面 -->
+    <div id="start-screen" class="flex flex-col items-center justify-center w-full h-full absolute top-0 left-0 bg-gradient-to-br from-blue-100 to-purple-200 z-2000">
+        <h1 class="text-5xl md:text-6xl font-extrabold text-blue-800 mb-8 animate-bounce">
+            なかまわけゲーム！
+        </h1>
+        <button id="start-button" class="px-8 py-4 bg-green-500 text-white text-3xl font-bold rounded-full shadow-lg hover:bg-green-600 transform hover:scale-105 transition duration-300 ease-in-out">
+            はじめる
+        </button>
+    </div>
+
+    <!-- ゲーム画面 -->
+    <div id="game-screen" class="hidden w-full max-w-6xl flex flex-col items-center bg-white rounded-3xl shadow-2xl p-6 md:p-8">
+        <h1 class="text-4xl md:text-5xl font-extrabold text-purple-700 mb-6">
+            なかまわけをしよう！
+        </h1>
+
+        <!-- ドロップゾーンのコンテナ -->
+        <div class="drop-zones-container flex flex-col md:flex-row w-full justify-around items-start md:items-center gap-4 md:gap-8 mb-6">
+            <div id="drop-zone-くだもの" class="drop-zone" data-category="くだもの">
+                🍎 くだもの
+            </div>
+            <div id="drop-zone-のりもの" class="drop-zone" data-category="のりもの">
+                🚗 のりもの
+            </div>
+            <div id="drop-zone-どうぶつ" class="drop-zone" data-category="どうぶつ">
+                🐾 どうぶつ
+            </div>
+            <div id="drop-zone-こんちゅう" class="drop-zone" data-category="こんちゅう">
+                🦋 こんちゅう
+            </div>
+        </div>
+
+        <!-- カードを配置するエリア -->
+        <div id="card-area" class="card-container">
+            <!-- カードはJavaScriptでここに動的に挿入されます -->
+        </div>
+
+        <!-- ゲームクリア時のメッセージボックス -->
+        <div id="message-box" class="message-box">
+            <p id="message-text"></p>
+            <button id="play-again-button">もういちど</button>
+        </div>
+
+    </div>
+
+    <script>
+        // DOM要素の取得
+        const startScreen = document.getElementById('start-screen');
+        const startButton = document.getElementById('start-button');
+        const gameScreen = document.getElementById('game-screen');
+        const cardArea = document.getElementById('card-area');
+        const dropZones = document.querySelectorAll('.drop-zone');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const playAgainButton = document.getElementById('play-again-button');
+
+        // カードのデータ定義
+        // 4つの仲間分け（くだもの、どうぶつ、のりもの、こんちゅう）に各4枚、合計16枚のカード
+        const initialCardData = [
+            { id: 'card1', category: 'くだもの', image: '🍎', name: 'りんご' },
+            { id: 'card2', category: 'くだもの', image: '🍊', name: 'みかん' },
+            { id: 'card3', category: 'くだもの', image: '🍓', name: 'いちご' },
+            { id: 'card4', category: 'くだもの', image: '🍇', name: 'ぶどう' },
+
+            { id: 'card9', category: 'のりもの', image: '🚗', name: 'くるま' },
+            { id: 'card10', category: 'のりもの', image: '🚁', name: 'ヘリコプター' },
+            { id: 'card11', category: 'のりもの', image: '🚃', name: 'でんしゃ' },
+            { id: 'card12', category: 'のりもの', image: '🚢', name: 'ふね' },
+
+            { id: 'card13', category: 'どうぶつ', image: '🐶', name: 'いぬ' },
+            { id: 'card14', category: 'どうぶつ', image: '🐱', name: 'ねこ' },
+            { id: 'card15', category: 'どうぶつ', image: '🐘', name: 'ぞう' },
+            { id: 'card16', category: 'どうぶつ', image: '🦒', name: 'きりん' },
+
+            { id: 'card17', category: 'こんちゅう', image: '🐞', name: 'てんとうむし' },
+            { id: 'card18', category: 'こんちゅう', image: '🦋', name: 'ちょうちょ' },
+            { id: 'card19', category: 'こんちゅう', image: '🐝', name: 'はち' },
+            { id: 'card20', category: 'こんちゅう', image: '🐜', name: 'あり' }
+        ];
+
+        let cards = []; // ゲームで使用するカードの配列
+        let correctCount = 0; // 正しく配置されたカードの数
+        let draggedCard = null; // ドラッグ中のカード要素 (マウス/トラックパッド用)
+
+        // 配列をシャッフルする関数 (Fisher-Yatesアルゴリズム)
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // カードを初期位置に配置する関数
+        function layoutCards() {
+            const defaultCardWidth = 100;
+            const defaultCardHeight = 100;
+            const defaultGap = 20; // カード間の余白
+            const defaultPadding = 20; // コンテナの端からのパディング
+
+            let currentCardWidth = defaultCardWidth;
+            let currentCardHeight = defaultCardHeight;
+            let currentGap = defaultGap;
+            let currentPadding = defaultPadding;
+
+            // 画面幅が狭い場合は、カードサイズとギャップを調整
+            if (window.innerWidth <= 768) {
+                currentCardWidth = 80;
+                currentCardHeight = 80;
+                currentGap = 15; // ギャップも少し縮小
+                currentPadding = 15;
+            }
+
+            const areaWidth = cardArea.clientWidth; // 現在のカードエリアの幅
+
+            // 8枚×2行を基本とするが、画面幅に合わせて列数を調整
+            let numCols = 8;
+            const minRequiredWidthFor8Cols = numCols * currentCardWidth + (numCols - 1) * currentGap + 2 * currentPadding;
+
+            // 画面が狭くて8列が収まらない場合、列数を減らす
+            if (areaWidth < minRequiredWidthFor8Cols) {
+                numCols = Math.max(1, Math.floor((areaWidth - 2 * currentPadding + currentGap) / (currentCardWidth + currentGap)));
+            }
+            numCols = Math.min(numCols, cards.length); // カード数より多くの列は作らない
+
+            const numRows = Math.ceil(cards.length / numCols);
+
+            // カードエリアの正確な高さを計算（すべてのカードが収まるように）
+            const requiredContentHeight = numRows * currentCardHeight + (numRows - 1) * currentGap;
+            const totalAreaHeight = requiredContentHeight + 2 * currentPadding;
+
+            // カードエリアの幅と高さを設定
+            cardArea.style.height = `${totalAreaHeight}px`;
+            cardArea.style.overflow = 'hidden'; // スクロールせずに表示するため
+
+            // カードを配置する基準点（中央寄せのため）
+            const actualContentWidth = numCols * currentCardWidth + (numCols - 1) * currentGap;
+            const startX = (areaWidth - actualContentWidth) / 2;
+            const startY = currentPadding; // 上から詰める
+
+            cards.forEach((card, index) => {
+                const cardElement = document.getElementById(card.id);
+                if (cardElement) {
+                    const col = index % numCols;
+                    const row = Math.floor(index / numCols);
+
+                    const left = startX + col * (currentCardWidth + currentGap);
+                    const top = startY + row * (currentCardHeight + currentGap);
+
+                    // カードの初期位置をデータ属性として保存
+                    cardElement.dataset.originalLeft = `${left}px`;
+                    cardElement.dataset.originalTop = `${top}px`;
+
+                    // カードを初期位置に設定
+                    cardElement.style.left = cardElement.dataset.originalLeft;
+                    cardElement.style.top = cardElement.dataset.originalTop;
+                    cardElement.style.position = 'absolute';
+                    cardElement.style.transform = 'translate(0, 0)';
+                    cardElement.classList.remove('hidden');
+                    
+                    // カードのサイズと絵文字のフォントサイズを動的に設定
+                    cardElement.style.width = `${currentCardWidth}px`;
+                    cardElement.style.height = `${currentCardHeight}px`;
+                    const emojiSpan = cardElement.querySelector('.card-emoji');
+                    if (emojiSpan) {
+                        emojiSpan.style.fontSize = `${currentCardWidth * 0.4}px`; // カードサイズに比例
+                    }
+
+                    cardArea.appendChild(cardElement);
+                }
+            });
+        }
+
+        // ゲームを初期化する関数
+        function initializeGame() {
+            // カードエリアを空にする
+            cardArea.innerHTML = '';
+            correctCount = 0;
+            messageBox.style.display = 'none';
+
+            // ドロップゾーンのスタイルをリセットし、収集済みアイコンを削除
+            dropZones.forEach(zone => {
+                zone.classList.remove('correct', 'incorrect');
+                // 収集済みアイコンを全て削除
+                const collectedIcons = zone.querySelectorAll('.collected-card-icon');
+                collectedIcons.forEach(icon => icon.remove());
+            });
+
+            // カードデータをシャッフルして、新しいカード要素を作成
+            cards = shuffleArray([...initialCardData]); // 元のデータを変更しないようにコピー
+            cards.forEach(card => {
+                const cardElement = document.createElement('div');
+                cardElement.id = card.id;
+                cardElement.classList.add('card');
+                cardElement.setAttribute('draggable', 'true'); // ドラッグ可能にする
+                cardElement.dataset.category = card.category; // カテゴリ情報をデータ属性に保存
+
+                // 画像または絵文字を表示
+                if (card.image.startsWith('http') || /\.(png|jpg|jpeg|gif|svg)$/i.test(card.image)) {
+                    const img = document.createElement('img');
+                    img.src = card.image;
+                    img.alt = card.name;
+                    img.classList.add('card-image'); // visual partを識別するためのクラス
+                    // 画像の読み込みエラーハンドリング
+                    img.onerror = function() {
+                        this.src = 'https://placehold.co/80x80/cccccc/000000?text=No+Image'; // 代替画像
+                        this.alt = '画像なし';
+                    };
+                    cardElement.appendChild(img);
+                } else {
+                    const emojiSpan = document.createElement('span');
+                    emojiSpan.textContent = card.image;
+                    emojiSpan.classList.add('text-6xl', 'card-emoji'); // visual partを識別するためのクラス
+                    cardElement.appendChild(emojiSpan);
+                }
+
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = card.name;
+                nameSpan.classList.add('text-sm', 'mt-1', 'font-bold', 'text-gray-700');
+                cardElement.appendChild(nameSpan);
+
+                cardArea.appendChild(cardElement); // カードをカードエリアに追加
+            });
+
+            // カードをランダムな位置に配置
+            layoutCards();
+        }
+
+        // ドラッグ開始時の処理 (マウス/トラックパッド)
+        cardArea.addEventListener('dragstart', (e) => {
+            if (e.target.classList.contains('card')) {
+                draggedCard = e.target;
+                e.dataTransfer.setData('text/plain', draggedCard.id); // ドラッグするカードのIDを保存
+                draggedCard.classList.add('dragging'); // ドラッグ中のスタイルを適用
+                // ドラッグ中のカードのオフセットを設定し、ドラッグ画像の位置を調整
+                const rect = draggedCard.getBoundingClientRect();
+                e.dataTransfer.setDragImage(draggedCard, e.clientX - rect.left, e.clientY - rect.top);
+            }
+        });
+
+        // ドラッグ終了時の処理 (マウス/トラックパッド)
+        cardArea.addEventListener('dragend', (e) => {
+            if (draggedCard) {
+                draggedCard.classList.remove('dragging'); // ドラッグ中のスタイルを解除
+                draggedCard = null;
+            }
+        });
+
+        // ドロップゾーンへのドラッグオーバー時の処理
+        dropZones.forEach(zone => {
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault(); // ドロップを許可するために必要
+                zone.classList.add('drag-over'); // ドラッグオーバー時のスタイルを適用
+            });
+
+            // ドロップゾーンからドラッグが離れた時の処理
+            zone.addEventListener('dragleave', () => {
+                zone.classList.remove('drag-over'); // スタイルを解除
+            });
+
+            // ドロップ時の処理 (マウス/トラックパッド)
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-over'); // スタイルを解除
+
+                const cardId = e.dataTransfer.getData('text/plain');
+                const cardElement = document.getElementById(cardId);
+                const dropZoneCategory = zone.dataset.category;
+                const cardCategory = cardElement.dataset.category;
+
+                if (cardCategory === dropZoneCategory) {
+                    // 正しい仲間分けの場合
+                    zone.classList.add('correct');
+                    setTimeout(() => zone.classList.remove('correct'), 500); // 短時間でスタイルをリセット
+
+                    // カードのビジュアル部分（画像または絵文字）をクローンしてドロップゾーンに追加
+                    const visualElement = cardElement.querySelector('.card-image') || cardElement.querySelector('.card-emoji');
+                    if (visualElement) {
+                        const collectedIcon = visualElement.cloneNode(true);
+                        collectedIcon.classList.add('collected-card-icon');
+                        // 絵文字の場合のサイズ調整
+                        if (collectedIcon.classList.contains('card-emoji')) {
+                            collectedIcon.classList.remove('text-6xl');
+                            collectedIcon.classList.add('text-3xl');
+                        }
+                        zone.appendChild(collectedIcon);
+                    }
+
+                    cardElement.classList.add('hidden'); // 元のカードを非表示にする
+                    correctCount++; // 正解数をカウントアップ
+
+                    // 全てのカードが正しく配置されたかチェック
+                    if (correctCount === initialCardData.length) {
+                        showMessage('やったね！ぜんぶせいかい！🎉', true); // クリアメッセージを表示
+                    }
+                } else {
+                    // 間違った仲間分けの場合
+                    zone.classList.add('incorrect');
+                    setTimeout(() => zone.classList.remove('incorrect'), 500); // 短時間でスタイルをリセット
+                    
+                    // カードを元の位置に戻す
+                    cardElement.style.left = cardElement.dataset.originalLeft;
+                    cardElement.style.top = cardElement.dataset.originalTop;
+                    cardElement.style.transform = 'translate(0, 0)'; // ドラッグ中のtransformをリセット
+                }
+            });
+        });
+
+        // メッセージボックスを表示する関数
+        function showMessage(msg, isGameClear = false) {
+            messageText.textContent = msg;
+            messageBox.style.display = 'block'; // メッセージボックスを表示
+            if (isGameClear) {
+                playAgainButton.style.display = 'block'; // 「もういちど」ボタンを表示
+            } else {
+                playAgainButton.style.display = 'none';
+            }
+        }
+
+        // 「もういちど」ボタンのクリックイベント
+        playAgainButton.addEventListener('click', () => {
+            messageBox.style.display = 'none'; // メッセージボックスを非表示に
+            initializeGame(); // ゲームを再初期化
+        });
+
+        // スタートボタンのクリックイベント
+        startButton.addEventListener('click', () => {
+            startScreen.classList.add('hidden'); // スタート画面を非表示に
+            gameScreen.classList.remove('hidden'); // ゲーム画面を表示
+            initializeGame(); // ゲームを初期化
+        });
+
+        // --- タッチイベントの処理 ---
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let currentCard = null; // タッチでドラッグ中のカード要素
+
+        cardArea.addEventListener('touchstart', (e) => {
+            // タッチした要素がカード、またはカードの子要素である場合
+            if (e.target.closest('.card')) {
+                e.preventDefault(); // ブラウザのデフォルトのスクロールなどを防ぐ
+                currentCard = e.target.closest('.card'); // ドラッグ対象のカードを取得
+                currentCard.classList.add('dragging'); // ドラッグ中のスタイルを適用
+
+                const touch = e.touches[0];
+                const rect = currentCard.getBoundingClientRect();
+                // カード内のタッチ開始位置のオフセットを計算
+                touchStartX = touch.clientX - rect.left;
+                touchStartY = touch.clientY - rect.top;
+
+                // カードを一時的にbody直下に移動してz-indexを高くする
+                // これにより、他の要素の上に表示され、ドラッグ中の見た目が自然になります
+                document.body.appendChild(currentCard);
+                currentCard.style.position = 'absolute'; // bodyに対する絶対位置
+            }
+        }, { passive: false }); // passive: false で preventDefault() を有効にする
+
+        document.addEventListener('touchmove', (e) => {
+            if (currentCard) {
+                e.preventDefault(); // スクロールを防ぐ
+                const touch = e.touches[0];
+                // カードの位置をタッチの位置に合わせて更新
+                currentCard.style.left = `${touch.clientX - touchStartX}px`;
+                currentCard.style.top = `${touch.clientY - touchStartY}px`;
+            }
+        }, { passive: false });
+
+        document.addEventListener('touchend', (e) => {
+            if (currentCard) {
+                currentCard.classList.remove('dragging'); // ドラッグ中のスタイルを解除
+
+                const touch = e.changedTouches[0];
+                // ドロップされた位置にある要素を取得
+                const dropTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+
+                let droppedInZone = false;
+                dropZones.forEach(zone => {
+                    // ドロップされた要素がドロップゾーン内、またはドロップゾーン自体であるかチェック
+                    if (zone.contains(dropTarget) || dropTarget === zone) {
+                        const dropZoneCategory = zone.dataset.category;
+                        const cardCategory = currentCard.dataset.category;
+
+                        if (cardCategory === dropZoneCategory) {
+                            // 正しい仲間分けの場合
+                            zone.classList.add('correct');
+                            setTimeout(() => zone.classList.remove('correct'), 500);
+
+                            // カードのビジュアル部分（画像または絵文字）をクローンしてドロップゾーンに追加
+                            const visualElement = currentCard.querySelector('.card-image') || currentCard.querySelector('.card-emoji');
+                            if (visualElement) {
+                                const collectedIcon = visualElement.cloneNode(true);
+                                collectedIcon.classList.add('collected-card-icon');
+                                // 絵文字の場合のサイズ調整
+                                if (collectedIcon.classList.contains('card-emoji')) {
+                                    collectedIcon.classList.remove('text-6xl');
+                                    collectedIcon.classList.add('text-3xl');
+                                }
+                                zone.appendChild(collectedIcon);
+                            }
+
+                            currentCard.classList.add('hidden'); // 元のカードを非表示にする
+                            correctCount++;
+
+                            if (correctCount === initialCardData.length) {
+                                showMessage('やったね！ぜんぶせいかい！🎉', true);
+                            }
+                        } else {
+                            // 間違った仲間分けの場合
+                            zone.classList.add('incorrect');
+                            setTimeout(() => zone.classList.remove('incorrect'), 500);
+                            
+                            // カードを元のカードエリアに戻し、元の位置に設定
+                            cardArea.appendChild(currentCard);
+                            currentCard.style.left = currentCard.dataset.originalLeft;
+                            currentCard.style.top = currentCard.dataset.originalTop;
+                            currentCard.style.transform = 'translate(0, 0)'; // transformをリセット
+                        }
+                        droppedInZone = true; // ドロップゾーンにドロップされたことをマーク
+                    }
+                });
+
+                if (!droppedInZone) {
+                    // ドロップゾーン以外にドロップされた場合、カードを元のカードエリアに戻す
+                    cardArea.appendChild(currentCard);
+                    currentCard.style.left = currentCard.dataset.originalLeft;
+                    currentCard.style.top = currentCard.dataset.originalTop;
+                    currentCard.style.transform = 'translate(0, 0)'; // transformをリセット
+                }
+
+                currentCard = null; // ドラッグ中のカードをリセット
+            }
+        });
+
+        // ウィンドウのリサイズ時にカードの位置を再調整
+        window.addEventListener('resize', () => {
+            // ゲーム画面が表示されている場合のみ再調整
+            if (!gameScreen.classList.contains('hidden')) {
+                layoutCards();
+            }
+        });
+
+        // ページロード時にスタート画面を表示
+        window.onload = () => {
+            startScreen.classList.remove('hidden');
+            gameScreen.classList.add('hidden');
+        };
+    </script>
+</body>
+</html>
